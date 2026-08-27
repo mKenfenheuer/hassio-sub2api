@@ -1,0 +1,62 @@
+---
+name: Sub2API
+version: 0.1.183
+slug: sub2api
+description: >-
+  Unified AI API gateway that turns Claude, OpenAI, Gemini and Grok
+  subscriptions into shared, OpenAI-compatible API endpoints.
+url: https://github.com/mKenfenheuer/hassio-sub2api/tree/main/sub2api
+# Ingress is intentionally not enabled: the Sub2API frontend is built for the
+# site root (vite has no `base`, the router uses createWebHistory('/')), so it
+# cannot be served from the dynamic /api/hassio_ingress/<token>/ sub-path.
+# The add-on publishes port 8080 instead, which is also what API clients
+# (Claude Code, Codex CLI, ...) need in order to reach the gateway.
+webui: "http://[HOST]:[PORT:8080]"
+panel_icon: mdi:api
+startup: services
+boot: auto
+init: false
+arch:
+  - aarch64
+  - amd64
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Sub2API admin web UI and API gateway endpoint
+map:
+  - type: share
+    read_only: false
+options:
+  log_level: info
+  admin_email: admin@sub2api.local
+  admin_password: ""
+  run_mode: standard
+  jwt_expire_hours: 24
+  server_timing: false
+  env_vars: []
+schema:
+  log_level: list(trace|debug|info|notice|warning|error|fatal)?
+  admin_email: email
+  admin_password: password
+  run_mode: list(standard|simple)
+  jwt_expire_hours: int(1,8760)
+  server_timing: bool
+  # Leave the database_* options empty to use the PostgreSQL instance bundled
+  # with this add-on. Set database_host to point at an external server.
+  database_host: str?
+  database_port: port?
+  database_username: str?
+  database_password: password?
+  database_name: str?
+  database_sslmode: list(disable|require|verify-ca|verify-full)?
+  # Leave the redis_* options empty to use the bundled Valkey (Redis) instance.
+  redis_host: str?
+  redis_port: port?
+  redis_username: str?
+  redis_password: password?
+  redis_db: int(0,15)?
+  redis_tls: bool?
+  # Escape hatch for any other Sub2API environment variable.
+  env_vars:
+    - name: str
+      value: str

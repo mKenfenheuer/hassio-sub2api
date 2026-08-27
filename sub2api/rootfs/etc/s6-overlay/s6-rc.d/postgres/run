@@ -1,0 +1,19 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Add-on: Sub2API
+# Runs the bundled PostgreSQL server.
+# ==============================================================================
+# shellcheck source=usr/lib/sub2api/common.sh
+source /usr/lib/sub2api/common.sh
+
+if sub2api::uses_external_postgres; then
+    # s6 restarts a longrun that exits, so park the (unused) service instead of
+    # letting it spin. It is reaped with the rest of the supervision tree.
+    # busybox sleep has no "infinity", so park on a plain loop.
+    while true; do sleep 86400; done
+fi
+
+bashio::log.info 'Starting the bundled PostgreSQL server...'
+
+exec su-exec postgres "${PG_BIN}/postgres" -D "${PGDATA}"

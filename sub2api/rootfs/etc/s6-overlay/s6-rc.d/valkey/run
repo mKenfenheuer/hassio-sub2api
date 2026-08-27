@@ -1,0 +1,28 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Add-on: Sub2API
+# Runs the bundled Valkey server (the Redis-compatible cache Sub2API needs).
+# ==============================================================================
+# shellcheck source=usr/lib/sub2api/common.sh
+source /usr/lib/sub2api/common.sh
+
+if sub2api::uses_external_redis; then
+    # See the note in the postgres service: park rather than exit-and-restart.
+    # busybox sleep has no "infinity", so park on a plain loop.
+    while true; do sleep 86400; done
+fi
+
+bashio::log.info 'Starting the bundled Valkey (Redis) server...'
+
+mkdir -p "${VALKEY_DATA_DIR}" \
+    || bashio::exit.nok 'Failed creating the Valkey data directory'
+
+exec valkey-server \
+    --bind "${BUNDLED_REDIS_HOST}" \
+    --port "${BUNDLED_REDIS_PORT}" \
+    --dir "${VALKEY_DATA_DIR}" \
+    --save 60 1 \
+    --appendonly yes \
+    --appendfsync everysec \
+    --daemonize no

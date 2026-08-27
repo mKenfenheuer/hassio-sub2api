@@ -1,0 +1,104 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Add-on: Sub2API
+# Runs the Sub2API server.
+# ==============================================================================
+# shellcheck source=usr/lib/sub2api/common.sh
+source /usr/lib/sub2api/common.sh
+
+sub2api::load_secrets
+
+bashio::log.info 'Starting Sub2API...'
+
+# --- Server -------------------------------------------------------------------
+export DATA_DIR="${SUB2API_DATA_DIR}"
+export AUTO_SETUP=true
+export SERVER_HOST=0.0.0.0
+export SERVER_PORT=8080
+export SERVER_MODE=release
+export RUN_MODE
+export ENABLE_SERVER_TIMING
+RUN_MODE="$(bashio::config 'run_mode')"
+ENABLE_SERVER_TIMING="$(bashio::config 'server_timing')"
+
+# --- Logging ------------------------------------------------------------------
+# The add-on log is the Supervisor's view of stdout, so keep the console format
+# and let the add-on's own log_level drive Sub2API's verbosity.
+export LOG_FORMAT=console
+export LOG_OUTPUT_TO_STDOUT=true
+export LOG_LEVEL
+case "$(bashio::config 'log_level')" in
+    trace|debug)     LOG_LEVEL=debug ;;
+    notice|warning)  LOG_LEVEL=warn  ;;
+    error|fatal)     LOG_LEVEL=error ;;
+    *)               LOG_LEVEL=info  ;;
+esac
+
+# --- Secrets ------------------------------------------------------------------
+# Generated once by init-secrets and persisted, so that restarting the add-on
+# neither logs users out nor breaks their 2FA enrolments.
+export JWT_SECRET
+export TOTP_ENCRYPTION_KEY
+export JWT_EXPIRE_HOUR
+JWT_EXPIRE_HOUR="$(bashio::config 'jwt_expire_hours')"
+
+# --- Admin account ------------------------------------------------------------
+# Only consulted while creating the initial account on the very first run.
+export ADMIN_EMAIL
+export ADMIN_PASSWORD
+ADMIN_EMAIL="$(bashio::config 'admin_email')"
+ADMIN_PASSWORD="$(bashio::config 'admin_password')"
+
+# --- Database -----------------------------------------------------------------
+export DATABASE_HOST DATABASE_PORT DATABASE_USER DATABASE_PASSWORD
+export DATABASE_DBNAME DATABASE_SSLMODE
+if sub2api::uses_external_postgres; then
+    DATABASE_HOST="$(bashio::config 'database_host')"
+    DATABASE_PORT="$(bashio::config 'database_port' "${BUNDLED_DB_PORT}")"
+    DATABASE_USER="$(bashio::config 'database_username' "${BUNDLED_DB_USER}")"
+    DATABASE_PASSWORD="$(bashio::config 'database_password' '')"
+    DATABASE_DBNAME="$(bashio::config 'database_name' "${BUNDLED_DB_NAME}")"
+    DATABASE_SSLMODE="$(bashio::config 'database_sslmode' 'disable')"
+    bashio::log.info "Using external PostgreSQL at ${DATABASE_HOST}:${DATABASE_PORT}"
+else
+    DATABASE_HOST="${BUNDLED_DB_HOST}"
+    DATABASE_PORT="${BUNDLED_DB_PORT}"
+    DATABASE_USER="${BUNDLED_DB_USER}"
+    DATABASE_PASSWORD="${BUNDLED_DB_PASSWORD}"
+    DATABASE_DBNAME="${BUNDLED_DB_NAME}"
+    DATABASE_SSLMODE=disable
+fi
+
+# --- Redis --------------------------------------------------------------------
+export REDIS_HOST REDIS_PORT REDIS_USERNAME REDIS_PASSWORD REDIS_DB
+export REDIS_ENABLE_TLS
+if sub2api::uses_external_redis; then
+    REDIS_HOST="$(bashio::config 'redis_host')"
+    REDIS_PORT="$(bashio::config 'redis_port' "${BUNDLED_REDIS_PORT}")"
+    REDIS_USERNAME="$(bashio::config 'redis_username' '')"
+    REDIS_PASSWORD="$(bashio::config 'redis_password' '')"
+    REDIS_DB="$(bashio::config 'redis_db' '0')"
+    REDIS_ENABLE_TLS="$(bashio::config 'redis_tls' 'false')"
+    bashio::log.info "Using external Redis at ${REDIS_HOST}:${REDIS_PORT}"
+else
+    REDIS_HOST="${BUNDLED_REDIS_HOST}"
+    REDIS_PORT="${BUNDLED_REDIS_PORT}"
+    REDIS_USERNAME=""
+    REDIS_PASSWORD=""
+    REDIS_DB=0
+    REDIS_ENABLE_TLS=false
+fi
+
+# --- Extra environment --------------------------------------------------------
+# Escape hatch for the remaining Sub2API settings (gateway tuning, OAuth client
+# secrets, payment providers, ...) that the add-on does not model explicitly.
+for key in $(bashio::config 'env_vars|keys'); do
+    name="$(bashio::config "env_vars[${key}].name")"
+    value="$(bashio::config "env_vars[${key}].value")"
+    bashio::log.debug "Setting environment variable: ${name}"
+    export "${name}=${value}"
+done
+
+cd /app || bashio::exit.nok 'Could not change to the Sub2API directory'
+exec /app/sub2api

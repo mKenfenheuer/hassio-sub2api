@@ -1,0 +1,66 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Add-on: Sub2API
+# Initialises the bundled PostgreSQL cluster on first start.
+# ==============================================================================
+# shellcheck source=usr/lib/sub2api/common.sh
+source /usr/lib/sub2api/common.sh
+
+if sub2api::uses_external_postgres; then
+    bashio::log.info \
+        'External PostgreSQL configured, skipping the bundled database.'
+    exit 0
+fi
+
+mkdir -p "${PGSOCKET_DIR}" \
+    || bashio::exit.nok 'Failed creating the PostgreSQL socket directory'
+chown postgres:postgres "${PGSOCKET_DIR}" \
+    || bashio::exit.nok 'Failed setting PostgreSQL socket directory ownership'
+
+if bashio::fs.file_exists "${PGDATA}/PG_VERSION"; then
+    # An existing cluster from an older PostgreSQL major version cannot be
+    # started by the current server binary, and silently starting an empty new
+    # cluster would look like total data loss. Fail loudly instead.
+    cluster_version="$(<"${PGDATA}/PG_VERSION")"
+    if [[ "${cluster_version}" != "18" ]]; then
+        bashio::log.fatal \
+            "The existing database was created by PostgreSQL" \
+            "${cluster_version}, but this add-on ships PostgreSQL 18."
+        bashio::log.fatal \
+            "Back up your data and run pg_upgrade, or point the add-on at an" \
+            "external PostgreSQL ${cluster_version} server."
+        bashio::exit.nok 'Incompatible PostgreSQL data directory'
+    fi
+    exit 0
+fi
+
+bashio::log.info 'First start: initialising the bundled PostgreSQL cluster...'
+
+mkdir -p "${PGDATA}" \
+    || bashio::exit.nok 'Failed creating the PostgreSQL data directory'
+chown postgres:postgres "${PGDATA}" \
+    || bashio::exit.nok 'Failed setting PostgreSQL data directory ownership'
+chmod 700 "${PGDATA}" \
+    || bashio::exit.nok 'Failed securing the PostgreSQL data directory'
+
+# Local (unix socket) connections are trusted so the init service can create
+# the role and database without a password; TCP connections still require
+# scram-sha-256, and the server only ever listens on 127.0.0.1.
+su-exec postgres "${PG_BIN}/initdb" \
+    --pgdata="${PGDATA}" \
+    --encoding=UTF8 \
+    --locale=C \
+    --auth-local=trust \
+    --auth-host=scram-sha-256 \
+    || bashio::exit.nok 'Failed initialising the PostgreSQL cluster'
+
+{
+    echo "listen_addresses = '${BUNDLED_DB_HOST}'"
+    echo "port = ${BUNDLED_DB_PORT}"
+    echo "unix_socket_directories = '${PGSOCKET_DIR}'"
+    echo "password_encryption = 'scram-sha-256'"
+    echo "log_destination = 'stderr'"
+    echo "logging_collector = off"
+} >> "${PGDATA}/postgresql.conf" \
+    || bashio::exit.nok 'Failed writing the PostgreSQL configuration'

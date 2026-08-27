@@ -1,0 +1,93 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Add-on: Sub2API
+# Waits for the bundled datastores and provisions the application database.
+#
+# s6 only guarantees that the postgres/valkey longruns have been *started*
+# before this oneshot runs, not that they are accepting connections, so both
+# are polled here.
+# ==============================================================================
+# shellcheck source=usr/lib/sub2api/common.sh
+source /usr/lib/sub2api/common.sh
+
+readonly STARTUP_TIMEOUT=120
+
+sub2api::load_secrets
+
+if sub2api::uses_external_postgres && sub2api::uses_external_redis; then
+    bashio::log.info 'Using external PostgreSQL and Redis servers.'
+    exit 0
+fi
+
+if ! sub2api::uses_external_redis; then
+    bashio::log.info 'Waiting for Valkey (Redis) to become available...'
+    for ((i = 0; i < STARTUP_TIMEOUT; i++)); do
+        if valkey-cli -h "${BUNDLED_REDIS_HOST}" -p "${BUNDLED_REDIS_PORT}" \
+            ping &> /dev/null; then
+            break
+        fi
+        sleep 1
+    done
+
+    if ! valkey-cli -h "${BUNDLED_REDIS_HOST}" -p "${BUNDLED_REDIS_PORT}" \
+        ping &> /dev/null; then
+        bashio::exit.nok \
+            "Valkey did not become available within ${STARTUP_TIMEOUT} seconds"
+    fi
+fi
+
+if sub2api::uses_external_postgres; then
+    exit 0
+fi
+
+bashio::log.info 'Waiting for PostgreSQL to become available...'
+for ((i = 0; i < STARTUP_TIMEOUT; i++)); do
+    if pg_isready -h "${PGSOCKET_DIR}" -p "${BUNDLED_DB_PORT}" &> /dev/null; then
+        break
+    fi
+    sleep 1
+done
+
+if ! pg_isready -h "${PGSOCKET_DIR}" -p "${BUNDLED_DB_PORT}" &> /dev/null; then
+    bashio::exit.nok \
+        "PostgreSQL did not become available within ${STARTUP_TIMEOUT} seconds"
+fi
+
+# Provision the application role and database. Both steps are idempotent, and
+# the password is re-applied on every start so that it stays in sync with
+# /data/secrets.env even if that file is ever regenerated.
+psql_super() {
+    su-exec postgres psql \
+        --host="${PGSOCKET_DIR}" \
+        --port="${BUNDLED_DB_PORT}" \
+        --username=postgres \
+        --dbname=postgres \
+        --no-password \
+        --quiet \
+        --tuples-only \
+        --no-align \
+        "$@"
+}
+
+if [[ "$(psql_super --command \
+    "SELECT 1 FROM pg_roles WHERE rolname = '${BUNDLED_DB_USER}'")" != "1" ]]
+then
+    bashio::log.info "Creating database role '${BUNDLED_DB_USER}'..."
+    psql_super --command \
+        "CREATE ROLE ${BUNDLED_DB_USER} LOGIN PASSWORD '${BUNDLED_DB_PASSWORD}'" \
+        || bashio::exit.nok 'Failed creating the Sub2API database role'
+else
+    psql_super --command \
+        "ALTER ROLE ${BUNDLED_DB_USER} LOGIN PASSWORD '${BUNDLED_DB_PASSWORD}'" \
+        || bashio::exit.nok 'Failed updating the Sub2API database role'
+fi
+
+if [[ "$(psql_super --command \
+    "SELECT 1 FROM pg_database WHERE datname = '${BUNDLED_DB_NAME}'")" != "1" ]]
+then
+    bashio::log.info "Creating database '${BUNDLED_DB_NAME}'..."
+    psql_super --command \
+        "CREATE DATABASE ${BUNDLED_DB_NAME} OWNER ${BUNDLED_DB_USER}" \
+        || bashio::exit.nok 'Failed creating the Sub2API database'
+fi

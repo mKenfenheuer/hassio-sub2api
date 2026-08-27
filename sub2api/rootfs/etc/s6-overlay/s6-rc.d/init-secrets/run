@@ -1,0 +1,37 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Add-on: Sub2API
+# Creates the persistent directory layout and generates long-lived secrets.
+#
+# JWT_SECRET and TOTP_ENCRYPTION_KEY must stay stable across restarts: a fresh
+# JWT secret logs every user out, and a fresh TOTP key permanently invalidates
+# every configured 2FA authenticator. Sub2API generates random ones when they
+# are unset, so the add-on generates them once and persists them in /data.
+# ==============================================================================
+# shellcheck source=usr/lib/sub2api/common.sh
+source /usr/lib/sub2api/common.sh
+
+mkdir -p "${SUB2API_DATA_DIR}" \
+    || bashio::exit.nok 'Failed creating the Sub2API data directory'
+
+if ! bashio::fs.file_exists "${SUB2API_SECRETS_FILE}"; then
+    bashio::log.info 'First start: generating persistent secrets...'
+    touch "${SUB2API_SECRETS_FILE}" \
+        || bashio::exit.nok 'Failed creating the secrets file'
+    chmod 600 "${SUB2API_SECRETS_FILE}" \
+        || bashio::exit.nok 'Failed securing the secrets file'
+    {
+        echo "JWT_SECRET=$(openssl rand -hex 32)"
+        echo "TOTP_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+        echo "BUNDLED_DB_PASSWORD=$(openssl rand -hex 24)"
+    } >> "${SUB2API_SECRETS_FILE}" \
+        || bashio::exit.nok 'Failed writing the secrets file'
+fi
+
+sub2api::load_secrets
+
+# The admin account is created on the very first run, so the password has to be
+# configured before Sub2API is allowed to start.
+bashio::config.require 'admin_password' \
+    'An administrator password is required to create the initial account.'
