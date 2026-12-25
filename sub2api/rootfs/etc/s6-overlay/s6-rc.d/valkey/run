@@ -18,7 +18,10 @@ bashio::log.info 'Starting the bundled Valkey (Redis) server...'
 mkdir -p "${VALKEY_DATA_DIR}" \
     || bashio::exit.nok 'Failed creating the Valkey data directory'
 
+# Valkey 9 no longer builds Lua in: without this module every EVAL fails, and
+# Sub2API then rejects all logins with 429 (its rate limiter fails closed).
 exec valkey-server \
+    --loadmodule "${VALKEY_LUA_MODULE}" \
     --bind "${BUNDLED_REDIS_HOST}" \
     --port "${BUNDLED_REDIS_PORT}" \
     --dir "${VALKEY_DATA_DIR}" \

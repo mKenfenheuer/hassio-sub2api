@@ -10,6 +10,7 @@ readonly PGDATA=/data/postgres
 readonly PGSOCKET_DIR=/run/postgresql
 readonly VALKEY_DATA_DIR=/data/valkey
 readonly VALKEY_SOCKET_PORT=6379
+readonly VALKEY_LUA_MODULE=/usr/lib/valkey/modules/lua.so
 
 # Bundled database defaults. These are only reachable from inside the add-on
 # container (both daemons bind to 127.0.0.1), never from the host network.

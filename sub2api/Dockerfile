@@ -28,7 +28,8 @@ ENV \
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Bundled PostgreSQL 18 + Valkey (Redis-compatible) so the add-on is
-# self-contained. Both listen on 127.0.0.1 only and are skipped entirely when
+# self-contained. Valkey 9 ships its Lua engine as a separate module
+# (valkey-lua); Sub2API needs it for EVAL-based rate limiting. Both listen on 127.0.0.1 only and are skipped entirely when
 # the user points the add-on at an external server.
 # hadolint ignore=DL3018
 RUN \
@@ -42,6 +43,7 @@ RUN \
         tzdata \
         valkey \
         valkey-cli \
+        valkey-lua \
     && rm -rf /var/cache/apk/*
 
 WORKDIR /app

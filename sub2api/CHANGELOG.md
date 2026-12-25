@@ -1,3 +1,10 @@
+## [0.2.32.1] - 2026-12-25
+
+- Fix every login being rejected with "Too many requests" (HTTP 429). The
+  bundled Valkey 9 ships its Lua engine as a separate module, which was not
+  installed, so Sub2API's rate limiter could not run its scripts and failed
+  closed. The add-on now installs `valkey-lua` and loads the module.
+
 ## [0.2.32] - 2026-12-25
 
 Update to Sub2API 0.2.32 and base image 22.0.0.
