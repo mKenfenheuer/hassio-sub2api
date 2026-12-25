@@ -1,5 +1,5 @@
-ARG BUILD_FROM=ghcr.io/hassio-addons/base:21.0.3
-ARG SUB2API_VERSION=0.1.183
+ARG BUILD_FROM=ghcr.io/hassio-addons/base:22.0.0
+ARG SUB2API_VERSION=0.2.32
 
 # -----------------------------------------------------------------------------
 # Upstream Sub2API image.

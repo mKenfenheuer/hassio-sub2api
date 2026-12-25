@@ -1,6 +1,6 @@
 ---
 name: Sub2API
-version: 0.1.183
+version: 0.2.32
 slug: sub2api
 description: >-
   Unified AI API gateway that turns Claude, OpenAI, Gemini and Grok

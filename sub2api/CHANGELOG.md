@@ -1,3 +1,14 @@
+## [0.2.32] - 2026-12-25
+
+Update to Sub2API 0.2.32 and base image 22.0.0.
+
+- Sub2API 0.2.x brings Claude Opus 5.6 / Sonnet 5.6 model support, Kimi /
+  GLM / MiniMax catalog and pricing updates, and many gateway fixes. See the
+  [upstream release notes](https://github.com/Wei-Shaw/sub2api/releases) for
+  details.
+- Base image moves from Alpine 3.21 to 3.25; PostgreSQL 18 and Valkey are
+  still installed via apk.
+
 ## [0.1.183] - 2026-08-27
 
 Initial release, packaging Sub2API 0.1.183.
